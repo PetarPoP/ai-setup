@@ -141,8 +141,8 @@ The installer:
    It makes a backup first.
 5. Adds one import line for [CLAUDE.md](CLAUDE.md) to
    `~/.claude/CLAUDE.md`.
-6. Puts the commands into `~/.local/bin`, and links the `pr-review` skill
-   into `~/.agents/skills` for other tools.
+6. Puts the commands into `~/.local/bin`. Links the skills from `skills/`,
+   and `pr-review` from loadout, into `~/.agents/skills` for other tools.
 7. Runs `ai-check`.
 
 A second run is safe. Option:
@@ -175,6 +175,15 @@ See [helpers/README.md](helpers/README.md).
 | `ai-check` | Check the tools, the skills, the rules and the secret protection. |
 | `ai-project` | Prepare a web or IoT project. |
 | `serial-log` | Read a serial port for a short time, then stop. |
+
+### Skills
+
+| Skill | Use |
+| --- | --- |
+| [/web-optimize](skills/web-optimize/SKILL.md) | Full SEO pass for a website: technical SEO, JSON-LD, sitemap and `robots.txt`, Google Search Console, Bing Webmaster Tools and IndexNow, with a squirrelscan audit before and after. It shows a plan and asks before it changes files. |
+
+The installer links each skill into `~/.claude/skills` and
+`~/.agents/skills`, so that other tools can use it too.
 
 ### Templates
 

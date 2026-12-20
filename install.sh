@@ -99,17 +99,24 @@ if command -v playwright-cli >/dev/null && [[ ! -e $CLAUDE_DIR/skills/playwright
   (cd "$HOME" && playwright-cli install --skills claude --global >/dev/null 2>&1) || warn "the playwright-cli skill did not install"
 fi
 
-# Codex and other tools read skills from here. Claude uses ~/.claude/skills.
-shared=$HOME/.agents/skills/pr-review
-if [[ ! -e $shared ]]; then
-  mkdir -p "${shared%/*}"
+# Link a folder. Windows uses a junction, because symlinks need extra rights there.
+link_dir() { # SRC DST
+  [[ -e $2 ]] && return 1
+  mkdir -p "${2%/*}"
   if (( WINDOWS )); then
-    MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$shared")" "$(cygpath -w "$LOADOUT/skills/pr-review")" >/dev/null
+    MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
   else
-    ln -sfn "$LOADOUT/skills/pr-review" "$shared"
+    ln -sfn "$1" "$2"
   fi
-  say "  pr-review for other tools"
-fi
+}
+# My skills go to Claude and to ~/.agents/skills, where Codex and other tools look.
+for s in "$SETUP"/skills/*/; do
+  s=${s%/}
+  link_dir "$s" "$CLAUDE_DIR/skills/${s##*/}" && say "  skill ${s##*/}"
+  link_dir "$s" "$HOME/.agents/skills/${s##*/}" && say "  skill ${s##*/} for other tools"
+done
+# pr-review from loadout, for a second agent that reviews.
+link_dir "$LOADOUT/skills/pr-review" "$HOME/.agents/skills/pr-review" && say "  pr-review for other tools"
 
 say "4/4 check"
 bash "$SETUP/helpers/ai-check"

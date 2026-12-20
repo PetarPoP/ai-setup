@@ -21,6 +21,10 @@ fi
 
 if [[ -f $SETUP/AGENTS.md ]] && grep -qxF '@AGENTS.md' "$SETUP/CLAUDE.md"; then ok "shared rules: AGENTS.md"; else no "CLAUDE.md does not load AGENTS.md" "undo the change in this repository"; fi
 if [[ -f $HOME/.agents/skills/pr-review/SKILL.md ]]; then ok "pr-review for other tools"; else no "pr-review for other tools" "run install.sh again"; fi
+for s in "$SETUP"/skills/*/; do
+  s=${s%/}; s=${s##*/}
+  if [[ -f $CLAUDE_DIR/skills/$s/SKILL.md && -f $HOME/.agents/skills/$s/SKILL.md ]]; then ok "skill $s"; else no "skill $s" "run install.sh again"; fi
+done
 n=0 broken=
 for s in "$CLAUDE_DIR"/skills/*; do
   if [[ -f $s/SKILL.md ]]; then n=$((n + 1)); else broken="$broken ${s##*/}"; fi
