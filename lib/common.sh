@@ -12,7 +12,7 @@ warn() { printf '  ! %s\n' "$*" >&2; }
 die() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 native_path() { if (( WINDOWS )); then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
 # A local identity for the commits that put the Windows patch on top of loadout.
-git_as_setup() { git -c user.name=claude-setup -c user.email=claude-setup@localhost "$@"; }
+git_as_setup() { git -c user.name=ai-setup -c user.email=ai-setup@localhost "$@"; }
 
 # The loadout clone: the installed one first, then the usual places.
 find_loadout() {

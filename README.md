@@ -18,8 +18,8 @@ The repository is private, so sign in to GitHub first.
 
 ```sh
 gh auth login
-gh repo clone PetarPoP/claude-setup ~/claude-setup
-~/claude-setup/setup.sh --iot
+gh repo clone PetarPoP/ai-setup ~/ai-setup
+~/ai-setup/setup.sh --iot
 ```
 
 `setup.sh` supports `apt`, `dnf` and `pacman`. It asks for your password
@@ -37,8 +37,8 @@ Then open a new PowerShell window:
 
 ```powershell
 gh auth login
-gh repo clone PetarPoP/claude-setup $HOME\claude-setup
-powershell -ExecutionPolicy Bypass -File $HOME\claude-setup\setup.ps1 -Iot
+gh repo clone PetarPoP/ai-setup $HOME\ai-setup
+powershell -ExecutionPolicy Bypass -File $HOME\ai-setup\setup.ps1 -Iot
 ```
 
 ### After the install
