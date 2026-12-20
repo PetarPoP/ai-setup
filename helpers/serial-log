@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Read a serial port for a short time, then stop. Never hangs.
+# Usage: serial-log COM3|/dev/ttyUSB0 [--baud 115200] [--seconds 10] [--max-bytes 20000] [--until REGEX] [--reset]
+# shellcheck source=lib/common.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+command -v uv >/dev/null || die "uv is missing. Run setup.sh --iot or setup.ps1 -Iot"
+exec uv run --quiet --no-project --with pyserial python "$(native_path "$SETUP/lib/serial_log.py")" "$@"

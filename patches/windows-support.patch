@@ -1,0 +1,300 @@
+From aa1af448ece1c2142f3a7cea462a4187703483a3 Mon Sep 17 00:00:00 2001
+From: claude-setup <claude-setup@localhost>
+Date: Sun, 20 Dec 2026 17:49:40 +0000
+Subject: [PATCH] support Windows through Git Bash
+
+---
+ README.md             | 16 ++++++++++
+ helpers/sec           | 35 +++++++++++++++++++-
+ helpers/secret-lib.py | 10 ++++--
+ helpers/session-peers |  3 ++
+ install.sh            | 74 +++++++++++++++++++++++++++++++++++++------
+ 5 files changed, 125 insertions(+), 13 deletions(-)
+
+diff --git a/README.md b/README.md
+index 674a327..058611a 100644
+--- a/README.md
++++ b/README.md
+@@ -47,6 +47,22 @@ The installer uses `CLAUDE_CONFIG_DIR` if you set it.
+ Requirements: `git`, `jq`, `curl`, `python3`, and `secret-tool` (Linux,
+ package `libsecret`) or `security` (macOS). `pr-wait` needs `gh`.
+ 
++### Windows
++
++Run `install.sh` from Git Bash. Symlinks need Developer Mode, so the
++installer makes a junction for each folder and a copy of each file. Run
++the installer again after `git pull` to update the copies. `sec` uses the
++Windows Credential Manager through `pywin32-ctypes`:
++
++```sh
++winget install jqlang.jq
++python3 -m pip install --user pywin32-ctypes
++```
++
++Add `%USERPROFILE%\.local\bin` to the user `PATH`. `session-peers` does
++nothing on Windows, because Git Bash cannot read the folder of another
++process.
++
+ ## Contents
+ 
+ ### Skills
+diff --git a/helpers/sec b/helpers/sec
+index 473b205..bb2bada 100755
+--- a/helpers/sec
++++ b/helpers/sec
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env bash
+-# sec - read and write secrets in the keyring (Secret Service, KWallet).
++# sec - read and write secrets in the keyring (Secret Service, KWallet, macOS Keychain, Windows Credential Manager).
+ # Each secret has the attributes: service claude-helper, key NAME.
+ # The tool never takes a secret value as an argument. Use stdin.
+ 
+@@ -62,6 +62,39 @@ if [[ "$(uname -s)" == Darwin ]]; then
+       tr -d '"' | sort -u
+   }
+   kr_clear() { security delete-generic-password -s "$SERVICE" -a "$1" >/dev/null; }
++elif [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]]; then
++  # Windows uses the Credential Manager: target "claude-helper:NAME".
++  # Needs the pywin32-ctypes package (python3 -m pip install --user pywin32-ctypes).
++  # The value goes in on stdin, never in argv.
++  kr_py() {
++    python3 -c '
++import sys
++from win32ctypes.pywin32 import win32cred as c
++from win32ctypes.pywin32.pywintypes import error
++op, service = sys.argv[1], sys.argv[2]
++name = sys.argv[3] if len(sys.argv) > 3 else ""
++target = service + ":" + name
++try:
++    if op == "get":
++        blob = c.CredRead(target, c.CRED_TYPE_GENERIC)["CredentialBlob"]
++        sys.stdout.buffer.write(blob.decode("utf-16-le").encode("utf-8", "surrogateescape"))
++    elif op == "set":
++        value = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
++        c.CredWrite({"Type": c.CRED_TYPE_GENERIC, "TargetName": target, "UserName": name,
++                     "CredentialBlob": value, "Persist": c.CRED_PERSIST_LOCAL_MACHINE}, 0)
++    elif op == "list":
++        for cred in c.CredEnumerate(service + ":*", 0):
++            print(cred["TargetName"][len(service) + 1:])
++    elif op == "del":
++        c.CredDelete(target, c.CRED_TYPE_GENERIC)
++except error:
++    sys.exit(0 if op == "list" else 1)
++' "$@"
++  }
++  kr_lookup() { kr_py get "$SERVICE" "$1"; }
++  kr_store() { kr_py set "$SERVICE" "$1"; }
++  kr_list() { kr_py list "$SERVICE" | sort -u; }
++  kr_clear() { kr_py del "$SERVICE" "$1"; }
+ else
+   kr_lookup() { secret-tool lookup service "$SERVICE" key "$1" 2>/dev/null; }
+   kr_store() { secret-tool store --label="$SERVICE $1" service "$SERVICE" key "$1"; }
+diff --git a/helpers/secret-lib.py b/helpers/secret-lib.py
+index 493da40..1a0f026 100644
+--- a/helpers/secret-lib.py
++++ b/helpers/secret-lib.py
+@@ -7,6 +7,7 @@ This module never prints a secret value.
+ import hashlib
+ import os
+ import re
++import shutil
+ import subprocess
+ 
+ SERVICE = "claude-helper"
+@@ -104,12 +105,15 @@ def name_for(kind, value):
+     return "auto-%s-%s" % (kind, digest[:8])
+ 
+ 
+-# `sec` picks the keyring of the OS (Secret Service or the macOS Keychain).
++# `sec` picks the keyring of the OS (Secret Service, the macOS Keychain or the Windows Credential Manager).
+ _SEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sec")
++# Windows cannot run a script from its shebang, so bash runs `sec`. shutil.which reads PATH in
++# order, so it finds Git Bash before the WSL bash.exe that CreateProcess would find in System32.
++_SEC_CMD = [shutil.which("bash") or "bash", _SEC] if os.name == "nt" else [_SEC]
+ 
+ 
+ def exists(name):
+-    r = subprocess.run([_SEC, "get", name], capture_output=True, timeout=30)
++    r = subprocess.run(_SEC_CMD + ["get", name], capture_output=True, timeout=30)
+     return r.returncode == 0 and len(r.stdout) > 0
+ 
+ 
+@@ -119,7 +123,7 @@ def store(kind, value):
+     if exists(name):
+         return name
+     r = subprocess.run(
+-        [_SEC, "set", name],
++        _SEC_CMD + ["set", name],
+         input=value.encode("utf-8", "surrogateescape"),
+         capture_output=True,
+         timeout=30,
+diff --git a/helpers/session-peers b/helpers/session-peers
+index 7954455..21a541f 100755
+--- a/helpers/session-peers
++++ b/helpers/session-peers
+@@ -21,6 +21,9 @@ while [ -n "$p" ] && [ "$p" -gt 1 ]; do
+   p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+ done
+ 
++# Git Bash on Windows has no pgrep and cannot read the cwd of another process.
++command -v pgrep >/dev/null || exit 0
++
+ # macOS has no /proc, and an npm install of claude runs as "node".
+ if [ -d /proc/self ]; then
+   pids() { pgrep -x claude; }
+diff --git a/install.sh b/install.sh
+index fa6e79d..94b2f85 100755
+--- a/install.sh
++++ b/install.sh
+@@ -8,6 +8,11 @@ CLAUDE_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+ BIN=$HOME/.local/bin
+ FORCE=0 EXTRAS=0 PLUGINS=1 CCCC=1
+ STAMP=$(date +%Y%m%d-%H%M%S)
++# Windows (Git Bash): symlinks need Developer Mode, so folders get a junction and files a copy.
++WINDOWS=0
++case $(uname -s) in MINGW* | MSYS*) WINDOWS=1 ;; esac
++# The copies that the installer made. A second run updates them after a `git pull`.
++COPIES=$CLAUDE_DIR/.loadout-copies
+ 
+ # Official marketplace plugins. EXTRA_PLUGINS are third-party: install them only with --extras.
+ OFFICIAL_PLUGINS=(context7 claude-security mattpocock-skills)
+@@ -29,10 +34,56 @@ done
+ say() { printf '%s\n' "$*"; }
+ warn() { printf 'warn: %s\n' "$*" >&2; }
+ 
++# Windows: true when DST is already the junction or the copy of SRC that the installer made.
++win_linked() {
++  local src=$1 dst=$2
++  if [[ -d $src ]]; then
++    [[ -L $dst && $(cd "$dst" && pwd -P) == $(cd "$src" && pwd -P) ]]
++  elif cmp -s "$src" "$dst"; then
++    return 0
++  elif [[ -f $dst && -f $COPIES ]] && grep -qxF "$dst" "$COPIES"; then
++    rm "$dst"
++    return 1
++  else
++    return 1
++  fi
++}
++
++# Windows: a junction for a folder (no admin needed), a copy for a file.
++win_link() {
++  local src=$1 dst=$2
++  if [[ -d $src ]]; then
++    # No path conversion, so cmd gets "/c" and "/J" as they are.
++    MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$dst")" "$(cygpath -w "$src")" >/dev/null
++  else
++    cp "$src" "$dst"
++    grep -qxF "$dst" "$COPIES" 2>/dev/null || printf '%s\n' "$dst" >>"$COPIES"
++  fi
++}
++
++# A skill that is a symlink in git is a text file with the target when core.symlinks is false.
++resolve_stub() {
++  local f=$1
++  if (( WINDOWS )) && [[ -f $f && $(head -c 3 "$f") == ../ ]]; then
++    (cd "$(dirname "$f")/$(cat "$f")" && pwd)
++  else
++    printf '%s\n' "$f"
++  fi
++}
++
++# A path that Claude Code reads. On Windows it is "C:/Users/...", not "/c/Users/...".
++native_path() {
++  if (( WINDOWS )); then cygpath -m "$1"; else printf '%s\n' "$1"; fi
++}
++
+ # link SRC DST: make DST a symlink to SRC. Keep a foreign DST unless --force (then back it up).
+ link() {
+   local src=$1 dst=$2
+-  if [[ -L $dst && $(readlink "$dst") == "$src" ]]; then return; fi
++  if (( WINDOWS )); then
++    if [[ -e $dst ]] && win_linked "$src" "$dst"; then return; fi
++  elif [[ -L $dst && $(readlink "$dst") == "$src" ]]; then
++    return
++  fi
+   if [[ -e $dst || -L $dst ]]; then
+     if (( ! FORCE )); then warn "skip $dst (exists; use --force to back it up and replace it)"; return; fi
+     # Back up outside the skills and agents folders, so that Claude does not load the copy.
+@@ -41,7 +92,7 @@ link() {
+     mv "$dst" "$bak"
+     say "backup $bak"
+   fi
+-  ln -s "$src" "$dst"
++  if (( WINDOWS )); then win_link "$src" "$dst"; else ln -s "$src" "$dst"; fi
+   say "link $dst"
+ }
+ 
+@@ -52,6 +103,9 @@ check_deps() {
+   done
+   if [[ $(uname -s) == Darwin ]]; then
+     command -v security >/dev/null || warn "security is missing; sec needs the macOS Keychain"
++  elif (( WINDOWS )); then
++    python3 -c 'import win32ctypes' 2>/dev/null ||
++      warn "pywin32-ctypes is missing; sec needs it (python3 -m pip install --user pywin32-ctypes)"
+   else
+     command -v secret-tool >/dev/null || warn "secret-tool is missing; sec needs it (dnf install libsecret / apt install libsecret-tools)"
+   fi
+@@ -65,7 +119,7 @@ init_submodules() {
+ link_files() {
+   local f
+   mkdir -p "$CLAUDE_DIR"/{skills,agents,helpers} "$BIN"
+-  for f in "$REPO"/skills/*; do link "$f" "$CLAUDE_DIR/skills/${f##*/}"; done
++  for f in "$REPO"/skills/*; do link "$(resolve_stub "$f")" "$CLAUDE_DIR/skills/${f##*/}"; done
+   for f in "$REPO"/agents/*.md; do link "$f" "$CLAUDE_DIR/agents/${f##*/}"; done
+   for f in "$REPO"/helpers/*; do
+     if [[ -f $f && ${f##*/} != README.md ]]; then link "$f" "$CLAUDE_DIR/helpers/${f##*/}"; fi
+@@ -76,7 +130,7 @@ link_files() {
+ }
+ 
+ import_rules() {
+-  local file=$CLAUDE_DIR/CLAUDE.md line="@$CLAUDE_DIR/loadout/CLAUDE.md"
++  local file=$CLAUDE_DIR/CLAUDE.md line="@$(native_path "$CLAUDE_DIR")/loadout/CLAUDE.md"
+   touch "$file"
+   if grep -qxF "$line" "$file"; then return; fi
+   printf '\n%s\n' "$line" >>"$file"
+@@ -88,7 +142,7 @@ merge_settings() {
+   local file=$CLAUDE_DIR/settings.json tmp
+   [[ -s $file ]] || echo '{}' >"$file"
+   tmp=$(mktemp)
+-  jq --arg dir "$CLAUDE_DIR" --slurpfile frag "$REPO/settings.json" '
++  jq --arg dir "$(native_path "$CLAUDE_DIR")" --slurpfile frag "$REPO/settings.json" '
+     def dedupe: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
+     ($frag[0] | walk(if type == "string" then gsub("\\$HOME/\\.claude"; $dir) else . end)) as $f
+     | . as $cur
+@@ -110,6 +164,7 @@ cccc_asset() {
+   case $os in
+     Linux) echo "$arch-unknown-linux-musl" ;;
+     Darwin) echo "$arch-apple-darwin" ;;
++    MINGW* | MSYS*) echo "$arch-pc-windows-msvc" ;;
+     *) return 1 ;;
+   esac
+ }
+@@ -117,10 +172,11 @@ cccc_asset() {
+ install_cccc() {
+   (( CCCC )) || return 0
+   if command -v cccc >/dev/null; then return; fi
+-  local target tag name dir
++  local target tag name dir ext=tar.gz exe=cccc
+   target=$(cccc_asset) || { warn "no cccc build for $(uname -s); see https://github.com/moznion/cccc"; return; }
++  (( WINDOWS )) && ext=zip exe=cccc.exe
+   tag=$(curl -fsSL https://api.github.com/repos/moznion/cccc/releases/latest | jq -r .tag_name)
+-  name="cccc-$tag-$target.tar.gz"
++  name="cccc-$tag-$target.$ext"
+   dir=$(mktemp -d)
+   curl -fsSL -o "$dir/$name" "https://github.com/moznion/cccc/releases/download/$tag/$name"
+   curl -fsSL -o "$dir/$name.sha256" "https://github.com/moznion/cccc/releases/download/$tag/cccc-$tag-$target.sha256"
+@@ -129,8 +185,8 @@ install_cccc() {
+   else
+     (cd "$dir" && shasum -a 256 -c --quiet "$name.sha256")
+   fi
+-  tar -xzf "$dir/$name" -C "$dir" cccc
+-  install -m 755 "$dir/cccc" "$BIN/cccc"
++  if (( WINDOWS )); then unzip -qj "$dir/$name" "*$exe" -d "$dir"; else tar -xzf "$dir/$name" -C "$dir" cccc; fi
++  install -m 755 "$dir/$exe" "$BIN/$exe"
+   rm -rf "$dir"
+   say "cccc $tag installed in $BIN"
+ }
+-- 
+2.43.0
+

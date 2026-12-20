@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Check that loadout and my rules really work on this computer.
+set -uo pipefail
+# shellcheck source=lib/common.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+bad=0
+ok() { printf '  OK    %s\n' "$1"; }
+no() { printf '  FAIL  %s\n        -> %s\n' "$1" "$2"; bad=$((bad + 1)); }
+note() { printf '  NOTE  %s\n' "$1"; }
+SETTINGS=$CLAUDE_DIR/settings.json
+
+for c in git jq python3 gh node cccc sec claude; do
+  if command -v "$c" >/dev/null; then ok "$c"; else no "$c is missing" "run setup.sh (Linux) or setup.ps1 (Windows)"; fi
+done
+command -v playwright-cli >/dev/null || note "playwright-cli is missing: npm install -g @playwright/cli"
+command -v pio >/dev/null || note "PlatformIO is not installed. For ESP32: setup.sh --iot or setup.ps1 -Iot"
+if [[ -z ${ANTHROPIC_API_KEY:-} ]]; then ok "no ANTHROPIC_API_KEY"; else
+  no "ANTHROPIC_API_KEY is set" "Claude Code can bill the API in place of your Pro plan. Remove the variable."
+fi
+
+n=0 broken=
+for s in "$CLAUDE_DIR"/skills/*; do
+  if [[ -f $s/SKILL.md ]]; then n=$((n + 1)); else broken="$broken ${s##*/}"; fi
+done
+if (( n >= 12 )) && [[ -z $broken ]]; then ok "$n skills"; else no "skills: $n work, broken:${broken:- none}" "run install.sh again"; fi
+if [[ -f $CLAUDE_DIR/agents/worker.md ]]; then ok "subagents"; else no "subagents" "run install.sh again"; fi
+for l in "@$(native_path "$CLAUDE_DIR")/loadout/CLAUDE.md" "@$(native_path "$SETUP")/CLAUDE.md"; do
+  if grep -qxF "$l" "$CLAUDE_DIR/CLAUDE.md" 2>/dev/null && [[ -f ${l#@} ]]; then ok "rules: ${l#@}"; else no "rules: ${l#@}" "run install.sh again"; fi
+done
+if [[ $(jq -r .model "$SETTINGS" 2>/dev/null | tr -d '\r') == sonnet ]]; then ok "default model: sonnet"; else note "default model is not sonnet"; fi
+
+# Run each hook with the same command that Claude Code runs.
+# The token is fake. It is built here, so that no scanner takes this file for a leak.
+fake="ghp_$(printf 'Zz9%.0s' {1..12})"
+hook() { # EVENT FILTER INPUT
+  local cmd
+  cmd=$(jq -r --arg e "$1" --arg f "$2" '[.hooks[$e][]?.hooks[].command | select(contains($f))][0] // empty' "$SETTINGS" | tr -d '\r')
+  [[ -n $cmd ]] || return 99
+  printf '%s' "$3" | bash -c "$cmd" 2>&1
+}
+hook PreToolUse secret-guard "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"curl $fake\"}}" >/dev/null
+if [[ $? -eq 2 ]]; then ok "a token in a command is blocked"; else no "a token in a command is NOT blocked" "do not give Claude any token; run install.sh again"; fi
+out=$(hook PreToolUse bash-guard '{"tool_name":"Bash","tool_input":{"command":"grep -r x ."}}')
+if [[ $out == *deny* ]]; then ok "bash-guard"; else no "bash-guard does not run" "run install.sh again"; fi
+out=$(hook UserPromptSubmit secret-guard "{\"prompt\":\"token $fake\"}")
+name=$(grep -oE 'auto-github-[0-9a-f]{8}' <<<"$out" | head -1)
+if [[ $out == *'"block"'* && -n $name && $(sec get "$name" 2>/dev/null) == "$fake" ]]; then
+  ok "a pasted token is blocked and stored in the keyring"
+else
+  no "a pasted token is NOT blocked" "never paste a token into the chat; see docs/secrets.md"
+fi
+[[ -n $name ]] && sec del "$name" >/dev/null 2>&1
+
+echo
+if (( bad )); then say "$bad problem(s). Paste this output to Claude."; exit 1; fi
+say "All good. Start a new Claude Code session."

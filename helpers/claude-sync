@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Get the newest rules and the newest loadout. Shows the loadout changes and asks first.
+set -euo pipefail
+# shellcheck source=lib/common.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+main() {
+  if git -C "$SETUP" remote get-url origin >/dev/null 2>&1; then
+    if [[ -n $(git -C "$SETUP" status --porcelain) ]]; then
+      git -C "$SETUP" status --short
+      die "claude-setup has changes that are not committed. Commit and push them, or undo them, then run claude-sync again."
+    fi
+    git -C "$SETUP" pull -q --ff-only || die "claude-setup cannot update. Check the internet, or the commits that you did not push."
+    if [[ -n $(git -C "$SETUP" log --oneline '@{u}..' 2>/dev/null) ]]; then warn "claude-setup has commits that are not pushed: git -C \"$SETUP\" push"; fi
+    say "claude-setup: up to date"
+  else
+    warn "claude-setup has no GitHub repository yet, so the other computer cannot get it"
+  fi
+
+  local lo old new answer
+  lo=$(find_loadout) || die "loadout not found. Run install.sh."
+  git -C "$lo" fetch -q origin main
+  old=$(git -C "$lo" merge-base HEAD origin/main) new=$(git -C "$lo" rev-parse origin/main)
+  if [[ $old == "$new" ]]; then
+    say "loadout: up to date"
+  else
+    say "loadout has news. This is code that runs on your computer, so look first:"
+    git -C "$lo" --no-pager log --format='  %h %s' "$old..$new"
+    git -C "$lo" --no-pager diff --stat "$old" "$new"
+    say "Full diff: git -C \"$lo\" diff ${old:0:8} ${new:0:8}"
+    read -rp "Install it? [y/N] " answer || answer=
+    if [[ $answer == [yY]* ]]; then
+      git_as_setup -C "$lo" rebase -q origin/main || {
+        git -C "$lo" rebase --abort 2>/dev/null || true
+        die "your loadout copy does not fit the new version. Nothing changed. Ask Claude to fix it."
+      }
+    else
+      say "Skipped. The old version stays."
+    fi
+  fi
+  bash "$SETUP/install.sh"
+}
+# In a function, so that bash reads the whole file before git replaces it.
+main "$@"; exit

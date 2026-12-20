@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Prepare a project for Claude. Never replaces a file that exists.
+# Usage: claude-project web|iot [FOLDER]
+set -euo pipefail
+# shellcheck source=lib/common.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
+
+kind=${1:-}
+[[ $kind == web || $kind == iot ]] || die "usage: claude-project web|iot [FOLDER]"
+dir=$(cd "${2:-.}" && pwd) || exit 1
+[[ $dir != "$HOME" ]] || die "open the project folder first"
+tpl=$SETUP/templates/$kind
+
+put() { # SRC DST
+  if [[ -e $2 ]]; then say "  keep  ${2#"$dir"/}"; return; fi
+  mkdir -p "$(dirname "$2")"; cp "$1" "$2"; say "  new   ${2#"$dir"/}"
+}
+
+pm=npm scripts=TODO
+if [[ $kind == web && -f $dir/package.json ]]; then
+  if [[ -f $dir/bun.lock || -f $dir/bun.lockb ]]; then pm=bun; elif [[ -f $dir/pnpm-lock.yaml ]]; then pm=pnpm; fi
+  scripts=$(jq -r --arg pm "$pm" '.scripts // {} | keys_unsorted[] | "- `\($pm) run \(.)`"' "$dir/package.json" | tr -d '\r')
+  locks=
+  for l in bun.lock bun.lockb pnpm-lock.yaml package-lock.json yarn.lock; do [[ ! -f $dir/$l ]] || locks="$locks $l"; done
+  [[ $(wc -w <<<"$locks") -le 1 ]] || warn "more than one lockfile:$locks. Keep one."
+  jq -e '.scripts // {} | has("typecheck") or has("check-types") or has("check") or has("lint")' "$dir/package.json" >/dev/null ||
+    warn 'package.json has no typecheck script. Add: "typecheck": "tsc --noEmit"'
+fi
+
+if [[ -e $dir/CLAUDE.md ]]; then
+  say "  keep  CLAUDE.md"
+else
+  body=$(cat "$tpl/CLAUDE.md")
+  body=${body//'{{NAME}}'/"${dir##*/}"}
+  body=${body//'{{PM}}'/"$pm"}
+  body=${body//'{{SCRIPTS}}'/"${scripts:-TODO}"}
+  printf '%s\n' "$body" >"$dir/CLAUDE.md"
+  if [[ -f $dir/AGENTS.md ]]; then printf '\n@AGENTS.md\n' >>"$dir/CLAUDE.md"; fi
+  say "  new   CLAUDE.md"
+fi
+if [[ -f $dir/.cursorrules ]]; then warn ".cursorrules is for Cursor. Ask Claude to move the parts that still matter into CLAUDE.md."; fi
+if [[ $kind == iot ]]; then
+  put "$tpl/mcp.json" "$dir/.mcp.json"
+  put "$tpl/settings.json" "$dir/.claude/settings.json"
+  mkdir -p "$dir/docs"
+  say "  ESP32 docs: in Claude Code run /mcp, choose espressif-docs, sign in with GitHub."
+fi
+say 'Next: start Claude here and write "Fill in the TODO lines in CLAUDE.md".'
