@@ -27,3 +27,9 @@
   outside React.
 - Semantic HTML first, visible focus, and `prefers-reduced-motion` for motion.
 - No `any` and no `@ts-ignore` to silence an error. Fix the type.
+
+## Agents
+
+- The main agent writes the code. A second agent only reviews: it does not
+  edit, commit or push.
+- Never read `.env` or `.dev.vars`. Use `.env.example` for the names.

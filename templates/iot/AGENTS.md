@@ -51,3 +51,9 @@
 1. The build has no new warnings. Report flash and RAM use.
 2. Logic that does not need hardware has a test that runs on the PC.
 3. Say clearly what was only compiled and what really ran on the board.
+
+## Agents
+
+- The main agent writes the code. A second agent only reviews: it does not
+  edit, commit or push.
+- Never read `.env` or `.dev.vars`. Use `.env.example` for the names.

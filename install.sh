@@ -36,7 +36,7 @@ fi
 bash "$LOADOUT/install.sh" --no-cccc 2>&1 | sed 's/^/  /'
 # Apart, because a failed cccc download stops the loadout installer before the other steps.
 if ! command -v cccc >/dev/null; then
-  bash "$LOADOUT/install.sh" --no-plugins 2>&1 | sed 's/^/  /' || warn "cccc did not install. Run claude-sync later."
+  bash "$LOADOUT/install.sh" --no-plugins 2>&1 | sed 's/^/  /' || warn "cccc did not install. Run ai-sync later."
 fi
 
 say "2/4 my settings"
@@ -72,6 +72,13 @@ if ! grep -qxF "$line" "$CLAUDE_DIR/CLAUDE.md"; then
 fi
 
 say "3/4 commands"
+# Remove starters of commands that this repository does not have any more.
+for old in "$BIN"/*; do
+  name=${old##*/}
+  if grep -qsF "exec bash \"$SETUP/helpers/$name\"" "$old" && [[ ! -f $SETUP/helpers/$name ]]; then
+    rm -f "$old" "$old.cmd"; say "  removed $name"
+  fi
+done
 for f in "$SETUP"/helpers/*; do
   name=${f##*/}
   [[ $name != README.md ]] || continue
@@ -92,5 +99,17 @@ if command -v playwright-cli >/dev/null && [[ ! -e $CLAUDE_DIR/skills/playwright
   (cd "$HOME" && playwright-cli install --skills claude --global >/dev/null 2>&1) || warn "the playwright-cli skill did not install"
 fi
 
+# Codex and other tools read skills from here. Claude uses ~/.claude/skills.
+shared=$HOME/.agents/skills/pr-review
+if [[ ! -e $shared ]]; then
+  mkdir -p "${shared%/*}"
+  if (( WINDOWS )); then
+    MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$shared")" "$(cygpath -w "$LOADOUT/skills/pr-review")" >/dev/null
+  else
+    ln -sfn "$LOADOUT/skills/pr-review" "$shared"
+  fi
+  say "  pr-review for other tools"
+fi
+
 say "4/4 check"
-bash "$SETUP/helpers/claude-check"
+bash "$SETUP/helpers/ai-check"

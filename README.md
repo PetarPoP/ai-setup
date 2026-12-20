@@ -1,9 +1,12 @@
-# claude-setup
+# AI coding setup
 
-My Claude Code setup for each computer that I use, on Linux and on
-Windows. The tools come from [omznc/loadout](https://github.com/omznc/loadout).
-This repository adds my rules, my settings, project templates and a few
-commands.
+My setup for AI coding tools on each computer that I use, on Linux and on
+Windows. Claude Code is the main tool. The rules and the project templates
+also work in other tools.
+
+The Claude Code tools come from
+[omznc/loadout](https://github.com/omznc/loadout). This repository adds my
+rules, my settings, project templates and a few commands.
 
 The reasons for each choice are in [docs/decisions.md](docs/decisions.md).
 
@@ -54,8 +57,9 @@ The installer:
    It makes a backup first.
 5. Adds one import line for [CLAUDE.md](CLAUDE.md) to
    `~/.claude/CLAUDE.md`.
-6. Puts the commands into `~/.local/bin`.
-7. Runs `claude-check`.
+6. Puts the commands into `~/.local/bin`, and links the `pr-review` skill
+   into `~/.agents/skills` for other tools.
+7. Runs `ai-check`.
 
 A second run is safe. Option:
 
@@ -71,8 +75,8 @@ A second run is safe. Option:
 3. Read the changes. Commit and push.
 4. Run `/clear` before the next task.
 
-The first time in a project, run `claude-project web` or
-`claude-project iot`. One time each week, run `claude-sync`, and `/usage`
+The first time in a project, run `ai-project web` or
+`ai-project iot`. One time each week, run `ai-sync`, and `/usage`
 in Claude Code.
 
 ## Contents
@@ -83,27 +87,38 @@ See [helpers/README.md](helpers/README.md).
 
 | Command | Use |
 | --- | --- |
-| `claude-sync` | Update this repository and loadout. It shows the loadout changes and asks first. |
-| `claude-check` | Check the tools, the skills, the rules and the secret protection. |
-| `claude-project` | Prepare a web or IoT project. |
+| `ai-sync` | Update this repository and loadout. It shows the loadout changes and asks first. |
+| `ai-check` | Check the tools, the skills, the rules and the secret protection. |
+| `ai-project` | Prepare a web or IoT project. |
 | `serial-log` | Read a serial port for a short time, then stop. |
 
 ### Templates
 
 | Template | Contents |
 | --- | --- |
-| [web](templates/web) | `CLAUDE.md` for a React project. |
-| [iot](templates/iot) | `CLAUDE.md` with the board, the pins and the interrupt rules, the Espressif documentation MCP server, and project permissions. |
+| [web](templates/web) | `AGENTS.md` for a React project. |
+| [iot](templates/iot) | `AGENTS.md` with the board, the pins and the interrupt rules, the Espressif documentation MCP server, and project permissions. |
+
+Each project also gets a `CLAUDE.md` with one line that loads
+`AGENTS.md`.
 
 ### Rules
 
-[CLAUDE.md](CLAUDE.md) holds the rules: small steps, plan first for
-bigger work, `deslop` always, `pr-review` only for important branches,
-and limits that save the Pro plan. These rules win over the loadout rules.
+| File | For | Contents |
+| --- | --- | --- |
+| [AGENTS.md](AGENTS.md) | Every tool | How we work, plan first for bigger work, the main agent and the reviewer. |
+| [CLAUDE.md](CLAUDE.md) | Claude | Loads `AGENTS.md`. Adds when to run `deslop` and `pr-review`, and how to save the Pro plan. |
+
+These rules win over the loadout rules.
+
+### Other tools
+
+See [docs/other-tools.md](docs/other-tools.md) for T3 Code and for a
+second agent that reviews.
 
 ### Settings
 
-[settings.json](settings.json) sets:
+[settings.json](settings.json) is only for Claude Code. It sets:
 
 - Sonnet as the default model.
 - No PowerShell tool, because the loadout hooks check only the Bash tool.
@@ -114,11 +129,11 @@ and limits that save the Pro plan. These rules win over the loadout rules.
 ## Update
 
 ```sh
-claude-sync
+ai-sync
 ```
 
 To change a rule or a setting, edit it here, then commit and push. Run
-`claude-sync` on the other computer.
+`ai-sync` on the other computer.
 
 - `model` and `env` from this repository always win.
 - The permission lists are only joined. If you remove a permission here,

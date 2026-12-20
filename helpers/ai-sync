@@ -8,13 +8,13 @@ main() {
   if git -C "$SETUP" remote get-url origin >/dev/null 2>&1; then
     if [[ -n $(git -C "$SETUP" status --porcelain) ]]; then
       git -C "$SETUP" status --short
-      die "claude-setup has changes that are not committed. Commit and push them, or undo them, then run claude-sync again."
+      die "this setup has changes that are not committed. Commit and push them, or undo them, then run ai-sync again."
     fi
-    git -C "$SETUP" pull -q --ff-only || die "claude-setup cannot update. Check the internet, or the commits that you did not push."
-    if [[ -n $(git -C "$SETUP" log --oneline '@{u}..' 2>/dev/null) ]]; then warn "claude-setup has commits that are not pushed: git -C \"$SETUP\" push"; fi
-    say "claude-setup: up to date"
+    git -C "$SETUP" pull -q --ff-only || die "this setup cannot update. Check the internet, or the commits that you did not push."
+    if [[ -n $(git -C "$SETUP" log --oneline '@{u}..' 2>/dev/null) ]]; then warn "this setup has commits that are not pushed: git -C \"$SETUP\" push"; fi
+    say "my setup: up to date"
   else
-    warn "claude-setup has no GitHub repository yet, so the other computer cannot get it"
+    warn "this setup has no GitHub repository yet, so the other computer cannot get it"
   fi
 
   local lo old new answer

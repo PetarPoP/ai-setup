@@ -5,6 +5,8 @@ Why the setup looks like this. Checked in 2026-12.
 | Decision | Reason |
 | --- | --- |
 | loadout stays a separate clone | Updates come from the original repository, and my files never conflict with it. |
+| Shared rules in `AGENTS.md`, Claude rules in `CLAUDE.md` | Many tools read `AGENTS.md`. I can change the tool and keep the rules. |
+| One agent writes, a second agent only reviews | Two agents that edit the same files undo the work of each other. |
 | Native Windows, not WSL | The Windows patch makes loadout work there. Projects stay in place, plugins work in the desktop app, and the serial ports are direct. The cost: no sandbox. |
 | Sonnet by default | The default on the Pro plan is Opus, and Opus costs twice as much per token. Use Opus in a separate session for hard plans. |
 | `pr-review` only for important branches | The skill runs on Opus with high effort. |

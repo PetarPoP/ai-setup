@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Prepare a project for Claude. Never replaces a file that exists.
-# Usage: claude-project web|iot [FOLDER]
+# Prepare a project for AI coding tools. Never replaces a file that exists.
+# Usage: ai-project web|iot [FOLDER]
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib/common.sh"
 
 kind=${1:-}
-[[ $kind == web || $kind == iot ]] || die "usage: claude-project web|iot [FOLDER]"
+[[ $kind == web || $kind == iot ]] || die "usage: ai-project web|iot [FOLDER]"
 dir=$(cd "${2:-.}" && pwd) || exit 1
 [[ $dir != "$HOME" ]] || die "open the project folder first"
 tpl=$SETUP/templates/$kind
@@ -27,22 +27,31 @@ if [[ $kind == web && -f $dir/package.json ]]; then
     warn 'package.json has no typecheck script. Add: "typecheck": "tsc --noEmit"'
 fi
 
-if [[ -e $dir/CLAUDE.md ]]; then
-  say "  keep  CLAUDE.md"
+# AGENTS.md holds the rules for every tool. CLAUDE.md only points to it.
+if [[ -e $dir/AGENTS.md ]]; then
+  say "  keep  AGENTS.md"
+elif [[ -e $dir/CLAUDE.md ]]; then
+  warn "the rules are only in CLAUDE.md. For other tools: git mv CLAUDE.md AGENTS.md, then run this again."
 else
-  body=$(cat "$tpl/CLAUDE.md")
+  body=$(cat "$tpl/AGENTS.md")
   body=${body//'{{NAME}}'/"${dir##*/}"}
   body=${body//'{{PM}}'/"$pm"}
   body=${body//'{{SCRIPTS}}'/"${scripts:-TODO}"}
-  printf '%s\n' "$body" >"$dir/CLAUDE.md"
-  if [[ -f $dir/AGENTS.md ]]; then printf '\n@AGENTS.md\n' >>"$dir/CLAUDE.md"; fi
+  printf '%s\n' "$body" >"$dir/AGENTS.md"
+  say "  new   AGENTS.md"
+fi
+if [[ -e $dir/CLAUDE.md ]]; then
+  say "  keep  CLAUDE.md"
+  if [[ -e $dir/AGENTS.md ]] && ! grep -q 'AGENTS\.md' "$dir/CLAUDE.md"; then warn "CLAUDE.md does not load AGENTS.md. Add this line to it: @AGENTS.md"; fi
+else
+  printf '@AGENTS.md\n' >"$dir/CLAUDE.md"
   say "  new   CLAUDE.md"
 fi
-if [[ -f $dir/.cursorrules ]]; then warn ".cursorrules is for Cursor. Ask Claude to move the parts that still matter into CLAUDE.md."; fi
+if [[ -f $dir/.cursorrules ]]; then warn ".cursorrules is for Cursor. Ask Claude to move the parts that still matter into AGENTS.md."; fi
 if [[ $kind == iot ]]; then
   put "$tpl/mcp.json" "$dir/.mcp.json"
   put "$tpl/settings.json" "$dir/.claude/settings.json"
   mkdir -p "$dir/docs"
   say "  ESP32 docs: in Claude Code run /mcp, choose espressif-docs, sign in with GitHub."
 fi
-say 'Next: start Claude here and write "Fill in the TODO lines in CLAUDE.md".'
+say 'Next: start Claude here and write "Fill in the TODO lines in AGENTS.md".'

@@ -19,6 +19,8 @@ if [[ -z ${ANTHROPIC_API_KEY:-} ]]; then ok "no ANTHROPIC_API_KEY"; else
   no "ANTHROPIC_API_KEY is set" "Claude Code can bill the API in place of your Pro plan. Remove the variable."
 fi
 
+if [[ -f $SETUP/AGENTS.md ]] && grep -qxF '@AGENTS.md' "$SETUP/CLAUDE.md"; then ok "shared rules: AGENTS.md"; else no "CLAUDE.md does not load AGENTS.md" "undo the change in this repository"; fi
+if [[ -f $HOME/.agents/skills/pr-review/SKILL.md ]]; then ok "pr-review for other tools"; else no "pr-review for other tools" "run install.sh again"; fi
 n=0 broken=
 for s in "$CLAUDE_DIR"/skills/*; do
   if [[ -f $s/SKILL.md ]]; then n=$((n + 1)); else broken="$broken ${s##*/}"; fi
