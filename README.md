@@ -10,9 +10,93 @@ rules, my settings, project templates and a few commands.
 
 The reasons for each choice are in [docs/decisions.md](docs/decisions.md).
 
-## Install
+## Quick start: let an AI do it
 
-The repository is private, so sign in to GitHub first.
+1. Open an AI coding tool that can use the terminal, for example Claude
+   Code, Codex or Cursor.
+2. Copy this prompt, paste it and follow the questions.
+
+The AI does the rest. You only sign in, type your password if the system
+asks for it, and say yes or no.
+
+```text
+Set up this AI coding environment on my computer, then use it when we work.
+
+Repo: https://github.com/PetarPoP/ai-setup
+Answer in the language I write in. Use simple words.
+
+## Rules for you
+- Run the commands yourself if you have a terminal. If you do not, guide me
+  one step at a time and wait for my output.
+- I do these parts myself: GitHub and Claude sign-in, the sudo password, and
+  any security prompt. Tell me what to do, then wait. Never ask me to paste a
+  password, token or code into this chat.
+- Do not edit the scripts or work around an error to make the setup pass. If
+  a step fails, stop, show me the exact output, explain the cause and suggest
+  a fix.
+- Do not delete anything, and do not push, without asking me.
+
+## Part 1: Setup
+1. Detect the system: Windows, or Linux. On Windows use native Windows and
+   PowerShell, not WSL.
+2. Look for an older copy: a folder "ai-setup" or "claude-setup" in my home
+   folder or in Documents/Programming, and import lines in
+   ~/.claude/CLAUDE.md. If you find "claude-setup", stop and ask me, because
+   the rules would load twice. If "ai-setup" is there, do not clone again.
+   Run its setup script again.
+3. Make sure that git and the GitHub CLI (gh) are installed.
+   - Windows: winget install Git.Git GitHub.cli
+   - Linux: use the package manager.
+   Open a new terminal after the install, so that the commands are found.
+4. Run "gh auth status". If I am not signed in, ask me to run
+   "gh auth login" and wait.
+5. Clone the repo. If GitHub says that it does not exist, my account has no
+   access: tell me to ask the owner, and stop.
+   - Windows: gh repo clone PetarPoP/ai-setup $HOME\ai-setup
+   - Linux: gh repo clone PetarPoP/ai-setup ~/ai-setup
+6. Read README.md, AGENTS.md, CLAUDE.md, settings.json, the setup scripts and
+   docs/. Tell me in a few sentences what the setup will change on my
+   computer. Wait for my OK.
+7. Ask me if I also work with boards such as ESP32. Run the setup. Leave out
+   the last option if I do not.
+   - Windows: powershell -ExecutionPolicy Bypass -File $HOME\ai-setup\setup.ps1 -Iot
+   - Linux: ~/ai-setup/setup.sh --iot
+8. It is done only when the output ends with "All good". Open a new terminal
+   and run "ai-check" to confirm it. For each FAIL line, tell me what it means
+   and how to fix it.
+9. Ask me to run "claude" and sign in with my Claude account.
+
+## Part 2: Use it in a project
+1. Ask me which project to open. Run "git status" first. Do not touch changes
+   that are not committed.
+2. Read AGENTS.md in the project and follow it.
+   - If it is missing, ask me if this is a web or an IoT project, then run
+     "ai-project web" or "ai-project iot" in that folder.
+   - Fill in the TODO lines from the code. Ask me for what you cannot find.
+     Never guess a pin, a board or an SDK version.
+3. Follow AGENTS.md in the ai-setup folder too. In short: do a small fix right
+   away. For bigger work show the whole plan, wait for my OK, then do one
+   small step at a time and explain it.
+4. Claude is the main agent and writes the code. If you are another AI, only
+   review, unless I ask you to write: do not edit, commit or push. Use the
+   pr-review skill if you have it. Give the file, the line and the failing
+   case for each problem.
+5. Never read .env or .dev.vars. Never flash a board, deploy or push without
+   asking me. For serial logs use "serial-log", never a serial monitor.
+6. Before you say that something works, run it. Say clearly what you did not
+   test.
+
+Start with Part 1. First tell me what you found on this computer.
+```
+
+If the setup is done and you only want to work, replace the last line with
+`The setup is done. Start with Part 2.` Claude Code does not need the prompt
+after the setup, because it loads the rules itself.
+
+## Manual install
+
+Sign in to GitHub first. While the repository is private, your account
+needs access to it.
 
 ### Linux
 
@@ -125,6 +209,13 @@ second agent that reviews.
 - No read access to `.env` and `.dev.vars` files.
 - No serial monitor, because it never ends.
 - A question before each push, deploy and flash.
+
+## Use it as another person
+
+You can use this setup as it is, but the rules are mine. To have your own
+rules, copy the repository to your account, change `AGENTS.md`, `CLAUDE.md`
+and `settings.json`, and use the address of your copy in the prompt.
+`ai-sync` then updates from your copy.
 
 ## Update
 
